@@ -2,8 +2,12 @@ name: IMS Weather Data Crawler
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: "*/10 * * * *"
   workflow_dispatch:
+
+concurrency:
+  group: ims-weather-crawler-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   run-tracker:
@@ -13,12 +17,15 @@ jobs:
 
     steps:
       - name: Check out Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
-          python-version: '3.10'
+          python-version: "3.12"
+          cache: "pip"
 
       - name: Install Dependencies
         run: |
@@ -28,11 +35,17 @@ jobs:
       - name: Run Crawler Script
         run: python scrape_weather.py
 
-      - name: Commit and Push Database changes
+      - name: Commit and Push Database Changes
         run: |
           git config --global user.name "GitHub Action Bot"
           git config --global user.email "actions@github.com"
+
           git add weather_data.db
-          git commit -m "Automatically updated weather_data.db" || exit 0
-          git pull --rebase --autostash origin main
-          git push
+          if git diff --staged --quiet; then
+            echo "No database changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Automatically updated weather_data.db"
+          git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
