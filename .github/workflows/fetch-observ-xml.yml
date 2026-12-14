@@ -1,0 +1,45 @@
+name: Fetch IMS observ.xml
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  fetch-observ-xml:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download and validate observ.xml
+        run: |
+          set -euo pipefail
+          mkdir -p data
+          curl -fsSL --retry 3 --retry-delay 5 --max-time 30 \
+            -H "User-Agent: Mozilla/5.0 (compatible; WeatherDashboard/1.0)" \
+            -H "Accept: application/xml, text/xml, */*" \
+            "https://ims.gov.il/sites/default/files/ims_data/xml_files/observ.xml" \
+            -o data/observ.xml.tmp
+
+          python3 -c "import xml.etree.ElementTree as ET; ET.parse('data/observ.xml.tmp')"
+          mv data/observ.xml.tmp data/observ.xml
+
+      - name: Commit and push if updated
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add data/observ.xml
+          if git diff --staged --quiet; then
+            echo "No changes to data/observ.xml; skipping commit."
+            exit 0
+          fi
+
+          git commit -m "Update data/observ.xml ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+          git pull --rebase --autostash origin "$(git rev-parse --abbrev-ref HEAD)"
+          git push
