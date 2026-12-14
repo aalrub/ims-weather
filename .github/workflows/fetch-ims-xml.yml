@@ -1,0 +1,37 @@
+name: Fetch IMS Last Hour XML
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  download-xml:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download imslasthour.xml
+        run: |
+          mkdir -p data
+          curl -fsSL --retry 3 --retry-delay 5 \
+            -A "Mozilla/5.0 (compatible; WeatherDashboardBot/1.0)" \
+            "https://ims.gov.il/sites/default/files/ims_data/xml_files/imslasthour.xml" \
+            -o data/imslasthour.xml
+          test -s data/imslasthour.xml
+
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/imslasthour.xml
+          if ! git diff --staged --quiet; then
+            git commit -m "Update imslasthour.xml [skip ci]"
+            git push
+          else
+            echo "No changes to imslasthour.xml"
+          fi
